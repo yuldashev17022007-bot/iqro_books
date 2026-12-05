@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Iqro books</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --text: var(--tg-theme-text-color, #111111);
+    --hint: var(--tg-theme-hint-color, #7a7a7a);
+    --btn: var(--tg-theme-button-color, #1f9d6b);
+    --btntext: var(--tg-theme-button-text-color, #ffffff);
+    --card: var(--tg-theme-secondary-bg-color, #f2f4f5);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); padding-bottom: 40px; }
+  header { padding: 20px 16px 8px; }
+  header h1 { margin: 0; font-size: 24px; }
+  header p { margin: 4px 0 0; color: var(--hint); font-size: 14px; }
+  main { padding: 8px 16px; }
+  .card { display: flex; align-items: center; gap: 12px; background: var(--card);
+          border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+  .emoji { font-size: 36px; width: 52px; height: 52px; display: flex; align-items: center;
+           justify-content: center; background: var(--bg); border-radius: 10px; flex-shrink: 0; }
+  .info { flex: 1; min-width: 0; }
+  .name { font-weight: 600; font-size: 16px; }
+  .price { color: var(--hint); font-size: 14px; margin-top: 2px; }
+  .qty { display: flex; align-items: center; gap: 8px; }
+  .qty span { min-width: 18px; text-align: center; font-weight: 600; }
+  button { font-family: inherit; border: 0; cursor: pointer; }
+  .qty button { background: var(--btn); color: var(--btntext); border-radius: 8px;
+                width: 32px; height: 32px; font-size: 18px; }
+  .qty .add { width: auto; padding: 0 12px; font-size: 14px; }
+  h2 { font-size: 18px; margin: 20px 0 10px; }
+  .line { display: flex; justify-content: space-between; padding: 6px 0; font-size: 15px; }
+  .total { display: flex; justify-content: space-between; font-size: 17px; font-weight: 700;
+           border-top: 1px solid var(--card); padding-top: 10px; margin-top: 6px; }
+  input { width: 100%; padding: 13px 14px; margin-bottom: 10px; border-radius: 12px;
+          border: 1px solid var(--card); background: var(--card); color: var(--text); font-size: 16px; }
+  #order { width: 100%; padding: 15px; border-radius: 12px; background: var(--btn);
+           color: var(--btntext); font-size: 17px; font-weight: 600; margin-top: 6px; }
+  .note { color: var(--hint); font-size: 13px; margin-top: 10px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📚 Iqro books</h1>
+  <p>Kitobni tanlang va buyurtma bering</p>
+</header>
+
+<main>
+  <div id="list"></div>
+
+  <section id="checkout" hidden>
+    <h2>🛒 Savat</h2>
+    <div id="cart"></div>
+    <div class="total"><span>Jami:</span><span id="total">0</span></div>
+
+    <h2>Ma'lumotlaringiz</h2>
+    <input id="name" placeholder="Ismingiz" autocomplete="name">
+    <input id="phone" placeholder="Telefon raqamingiz" type="tel" autocomplete="tel">
+    <input id="address" placeholder="Manzil (shahar, tuman, ko'cha)">
+    <button id="order">Buyurtma berish</button>
+    <p class="note">Buyurtmadan keyin bot to'lov ma'lumotini yuboradi. To'lab, chek rasmini botga yuborasiz.</p>
+  </section>
+</main>
+
+<script>
+  const tg = window.Telegram.WebApp;
+  tg.ready();
+  tg.expand();
+
+  // ===== KITOBLAR RO'YXATI. Nom va narxni shu yerda o'zgartir =====
+  // Eslatma: bot faylidagi BOOKS bilan bir xil bo'lishi kerak.
+  const BOOKS = [
+    { id: "1", name: "Kitob 1", price: 50000, emoji: "📘" },
+    { id: "2", name: "Kitob 2", price: 60000, emoji: "📗" },
+    { id: "3", name: "Kitob 3", price: 70000, emoji: "📙" },
+  ];
+  // =================================================================
+
+  const cart = {};
+  const fmt = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " so'm";
+
+  function change(id, d) {
+    cart[id] = Math.max(0, Math.min(20, (cart[id] || 0) + d));
+    if (cart[id] === 0) delete cart[id];
+    render();
+  }
+
+  function render() {
+    document.getElementById("list").innerHTML = BOOKS.map(b => {
+      const q = cart[b.id] || 0;
+      const controls = q > 0
+        ? `<button onclick="change('${b.id}',-1)">−</button><span>${q}</span><button onclick="change('${b.id}',1)">+</button>`
+        : `<button class="add" onclick="change('${b.id}',1)">Qo'shish</button>`;
+      return `<div class="card">
+        <div class="emoji">${b.emoji}</div>
+        <div class="info"><div class="name">${b.name}</div><div class="price">${fmt(b.price)}</div></div>
+        <div class="qty">${controls}</div>
+      </div>`;
+    }).join("");
+
+    const ids = Object.keys(cart);
+    document.getElementById("checkout").hidden = ids.length === 0;
+    let total = 0;
+    document.getElementById("cart").innerHTML = ids.map(id => {
+      const b = BOOKS.find(x => x.id === id);
+      const sum = b.price * cart[id];
+      total += sum;
+      return `<div class="line"><span>${b.name} × ${cart[id]}</span><span>${fmt(sum)}</span></div>`;
+    }).join("");
+    document.getElementById("total").textContent = fmt(total);
+  }
+
+  function warn(msg) {
+    if (tg.showAlert) tg.showAlert(msg); else alert(msg);
+  }
+
+  document.getElementById("order").addEventListener("click", () => {
+    const name = document.getElementById("name").value.trim();
+    const phone = document.getElementById("phone").value.trim();
+    const address = document.getElementById("address").value.trim();
+    if (!name || !phone || !address) { warn("Iltimos, ism, telefon va manzilni yozing."); return; }
+    if (!tg.initData) { warn("Do'konni Telegram ichida, botdagi \"Do'kon\" tugmasi orqali oching."); return; }
+    const items = Object.keys(cart).map(id => ({ id: id, qty: cart[id] }));
+    tg.sendData(JSON.stringify({ items, name, phone, address }));
+  });
+
+  render();
+</script>
+</body>
+</html>
